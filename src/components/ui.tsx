@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactNode } from "react";
 import { initials, dateTime } from "@/lib/format";
 import { Layers3 } from "lucide-react";
 
@@ -15,7 +15,7 @@ export function Empty({ icon, title, description }: { icon: ReactNode; title: st
   return <div className="empty"><div className="empty-icon">{icon}</div><strong>{title}</strong>{description && <p>{description}</p>}</div>;
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="field"><span>{label}</span>{children}</label>;
+  return <label className="field"><span>{label}</span>{isValidElement<{"aria-label"?: string}>(children) && children.type === "select" ? cloneElement(children, {"aria-label": label}) : children}</label>;
 }
 export function Hidden({ name, value }: { name: string; value: string }) {
   return <input type="hidden" name={name} value={value}/>;

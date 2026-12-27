@@ -33,7 +33,7 @@ test("Master Admin, project membership, assignment, notes, files, audit and acce
     await page.getByRole("button", { name: "Üye oluştur" }).click();
     await expect(page.getByText(email, { exact: true })).toBeVisible();
   }
-  await expect(page.locator(".member-row").filter({ hasText: secondAdminEmail }).getByText("Master Admin", { exact: true })).toBeVisible();
+  await expect(page.locator(".member-row").filter({ hasText: secondAdminEmail }).locator(".member-badges").getByText("Master Admin", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Projeler", exact: true }).click();
   await page.getByText("Yeni proje", { exact: true }).click();
   await page.getByLabel("Proje adı").fill(projectTitle);
@@ -157,7 +157,7 @@ test("Master Admin, project membership, assignment, notes, files, audit and acce
   await row.getByLabel("Yeni üyelik tipi").selectOption("MASTER_ADMIN");
   admin2.once("dialog", d=>d.accept());
   await row.getByRole("button",{name:"Üyelik tipini kaydet"}).click();
-  await expect(row.getByText("Master Admin",{exact:true})).toBeVisible();
+  await expect(row.locator(".member-badges").getByText("Master Admin",{exact:true})).toBeVisible();
   await outsider.goto("/");
   await expect(outsider).toHaveURL(/\/login/);
   await admin2.close();
