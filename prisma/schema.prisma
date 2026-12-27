@@ -1,0 +1,173 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  MASTER_ADMIN
+  MEMBER
+}
+
+enum TaskStatus {
+  TODO
+  DONE
+}
+
+enum ActivityType {
+  PROJECT_CREATED
+  PROJECT_UPDATED
+  MEMBER_ADDED
+  MEMBER_REMOVED
+  TASK_CREATED
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  TASK_REOPENED
+  TASK_COMMENTED
+  NOTE_CREATED
+  NOTE_UPDATED
+  NOTE_DELETED
+  FILE_UPLOADED
+  FILE_DELETED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String    @db.VarChar(100)
+  email        String    @unique @db.VarChar(191)
+  passwordHash String    @db.VarChar(255)
+  role         Role      @default(MEMBER)
+  active       Boolean   @default(true)
+  mustChangePassword Boolean @default(true)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  projects     Project[] @relation("ProjectOwner")
+  memberships  ProjectMember[]
+  tasksCreated Task[]    @relation("TaskCreator")
+  tasksAssigned Task[]   @relation("TaskAssignee")
+  tasksUpdated Task[]    @relation("TaskUpdater")
+  comments     TaskComment[]
+  notes        Note[]    @relation("NoteAuthor")
+  notesUpdated Note[]    @relation("NoteUpdater")
+  files        ProjectFile[]
+  activities   Activity[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique @db.Char(64)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  title       String   @db.VarChar(150)
+  description String   @db.Text
+  ownerId     String
+  owner       User     @relation("ProjectOwner", fields: [ownerId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     ProjectMember[]
+  tasks       Task[]
+  notes       Note[]
+  files       ProjectFile[]
+  activities  Activity[]
+  @@index([ownerId])
+}
+
+model ProjectMember {
+  projectId String
+  userId    String
+  joinedAt  DateTime @default(now())
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id])
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  projectId   String
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String     @db.VarChar(180)
+  description String     @db.Text
+  status      TaskStatus @default(TODO)
+  creatorId   String
+  creator     User       @relation("TaskCreator", fields: [creatorId], references: [id])
+  assigneeId  String?
+  assignee    User?      @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  updatedById String
+  updatedBy   User       @relation("TaskUpdater", fields: [updatedById], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  completedAt DateTime?
+  comments    TaskComment[]
+  @@index([projectId, status])
+  @@index([assigneeId])
+}
+
+model TaskComment {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+  @@index([taskId, createdAt])
+}
+
+model Note {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String   @db.VarChar(150)
+  body        String   @db.Text
+  authorId    String
+  author      User     @relation("NoteAuthor", fields: [authorId], references: [id])
+  updatedById String
+  updatedBy   User     @relation("NoteUpdater", fields: [updatedById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([projectId, updatedAt])
+}
+
+model ProjectFile {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name       String   @db.VarChar(255)
+  mimeType   String   @db.VarChar(150)
+  size       Int
+  data       Bytes    @db.LongBlob
+  uploaderId String
+  uploader   User     @relation(fields: [uploaderId], references: [id])
+  createdAt  DateTime @default(now())
+  @@index([projectId, createdAt])
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  projectId String
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actorId   String
+  actor     User         @relation(fields: [actorId], references: [id])
+  type      ActivityType
+  detail    String       @db.Text
+  createdAt DateTime     @default(now())
+  @@index([projectId, createdAt])
+}
+
+model LoginAttempt {
+  key        String   @id @db.Char(64)
+  failures   Int      @default(0)
+  windowEnds DateTime
+  @@index([windowEnds])
+}
