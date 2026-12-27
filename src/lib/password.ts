@@ -4,11 +4,11 @@ import { promisify } from "node:util";
 const derive = promisify(scrypt);
 
 export function validPassword(value: string) {
-  return value.length >= 12 && value.length <= 128;
+  return value.length >= 1 && value.length <= 128;
 }
 
 export async function hashPassword(value: string) {
-  if (!validPassword(value)) throw new Error("Şifre 12–128 karakter olmalıdır.");
+  if (!validPassword(value)) throw new Error("Şifre boş olamaz ve en fazla 128 karakter olabilir.");
   const salt = randomBytes(16);
   const hash = await derive(value, salt, 64) as Buffer;
   return `scrypt:${salt.toString("hex")}:${hash.toString("hex")}`;

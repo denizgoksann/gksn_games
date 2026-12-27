@@ -12,8 +12,8 @@ export default async function Account() {
       {user.mustChangePassword && <p className="feedback error" role="alert">Devam etmeden önce geçici şifrenizi değiştirmeniz gerekiyor.</p>}
       <ActionForm action={changePassword} className="form-stack">
         <Field label="Mevcut şifre"><input type="password" name="current" autoComplete="current-password" required maxLength={128}/></Field>
-        <Field label="Yeni şifre (en az 12 karakter)"><input type="password" name="password" autoComplete="new-password" required minLength={12} maxLength={128}/></Field>
-        <Field label="Yeni şifre tekrar"><input type="password" name="confirm" autoComplete="new-password" required minLength={12} maxLength={128}/></Field>
+        <Field label="Yeni şifre"><input type="password" name="password" autoComplete="new-password" required maxLength={128}/></Field>
+        <Field label="Yeni şifre tekrar"><input type="password" name="confirm" autoComplete="new-password" required maxLength={128}/></Field>
         <div><Submit>Şifreyi güncelle</Submit></div>
       </ActionForm>
     </div></>;

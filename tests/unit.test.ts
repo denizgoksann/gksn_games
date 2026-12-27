@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { canAccessProject, canManageProject, canManageTask, canChangeTaskStatus, canManageContent } from "../src/lib/policy";
 import { hashPassword, verifyPassword, validPassword } from "../src/lib/password";
 import { fileType, MAX_FILE_SIZE, disposition, formatSize } from "../src/lib/files";
-import { email, identifier, parse, text, InputError } from "../src/lib/input";
+import { parseDate, parseTaskRange, dateKey, weekSpans, type CalendarTask } from "../src/lib/task-dates";
+import { previewKind, previewMime, guardOfficeZip } from "../src/lib/preview-types";
+import { email, identifier, parse, text, password, InputError } from "../src/lib/input";
 
 const admin = { id: "admin", role: "MASTER_ADMIN" } as const;
 const owner = { id: "owner", role: "MEMBER" } as const;
@@ -43,8 +45,11 @@ test("passwords are salted, verified and rejected if invalid", async () => {
   assert.equal(await verifyPassword(password, first), true);
   assert.equal(await verifyPassword("wrong-password", first), false);
   assert.equal(await verifyPassword(password, "bad-encoding"), false);
-  assert.equal(validPassword("short"), false);
-  await assert.rejects(() => hashPassword("short"));
+  assert.equal(validPassword("short"), true);
+  assert.equal(await verifyPassword("x", await hashPassword("x")), true);
+  assert.equal(validPassword(""), false);
+  assert.equal(validPassword("x".repeat(129)), false);
+  await assert.rejects(() => hashPassword(""));
 });
 
 test("file metadata sanitizes paths, whitelists extensions and downloads as attachments", () => {
@@ -64,4 +69,38 @@ test("input validation trims labels, normalizes email and rejects malformed valu
   assert.equal(parse(email, " MEMBER@EXAMPLE.COM "), "member@example.com");
   assert.throws(() => parse(text(3), "abcd"), InputError);
   assert.throws(() => parse(identifier, "../task"), InputError);
+});
+
+test("date ranges preserve date-only values and reject invalid or reversed dates", () => {
+  assert.equal(dateKey(parseDate("2026-12-31")), "2026-12-31");
+  assert.equal(parseDate(""), null);
+  assert.throws(() => parseDate("2026-02-29"));
+  assert.throws(() => parseTaskRange("2027-01-03", "2027-01-02"));
+  const range = parseTaskRange("", "2027-01-02");
+  assert.equal(range.startDate, null);
+  assert.equal(dateKey(range.endDate), "2027-01-02");
+});
+
+test("calendar spans include start and end dates and avoid overlap in weekly lanes", () => {
+  const tasks: CalendarTask[] = [
+    { id:"a", title:"A", start:"2026-12-27", end:"2027-01-05", status:"TODO", assignee:null },
+    { id:"b", title:"B", start:"2026-12-31", end:"2027-01-01", status:"DONE", assignee:null },
+    { id:"c", title:"C", start:"", end:"2027-01-03", status:"TODO", assignee:null },
+    { id:"d", title:"Undated", start:"", end:"", status:"TODO", assignee:null }
+  ];
+  const spans = weekSpans(["2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03"], tasks);
+  assert.deepEqual(spans.map(s => [s.task.id,s.first,s.last,s.lane]), [["a",0,6,0],["b",3,4,1],["c",6,6,1]]);
+  assert.equal(spans[0].continuesBefore,true);
+  assert.equal(spans[0].continuesAfter,true);
+});
+test("preview routing does not trust an arbitrary image or PDF file extension", () => {
+  assert.equal(previewKind("PLAN.XLS"),"spreadsheet");
+  assert.equal(previewKind("plan.doc"),"doc");
+  assert.equal(previewKind("archive.zip"),"unsupported");
+  assert.equal(previewMime("malicious.png",new TextEncoder().encode("<html>")),null);
+  assert.equal(previewMime("photo.png",new Uint8Array([137,80,78,71,13,10,26,10])),"image/png");
+  assert.equal(previewMime("sample.pdf",new TextEncoder().encode("%PDF-1.4")),"application/pdf");
+  assert.throws(() => guardOfficeZip(new ArrayBuffer(0)));
+  assert.equal(parse(password,"x"),"x");
+  assert.throws(() => parse(password,""),InputError);
 });

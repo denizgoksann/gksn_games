@@ -23,6 +23,7 @@ enum ActivityType {
   MEMBER_REMOVED
   TASK_CREATED
   TASK_ASSIGNED
+  TASK_DATES_UPDATED
   TASK_COMPLETED
   TASK_REOPENED
   TASK_COMMENTED
@@ -108,6 +109,8 @@ model Task {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   completedAt DateTime?
+  startDate   DateTime?  @db.Date
+  endDate     DateTime?  @db.Date
   comments    TaskComment[]
   @@index([projectId, status])
   @@index([assigneeId])

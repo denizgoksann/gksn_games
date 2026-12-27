@@ -9,6 +9,7 @@ import { canManageProject, canManageTask, canChangeTaskStatus, canManageContent 
 import { field, text, optionalText, identifier, parse, InputError, type ActionState } from "@/lib/input";
 import { MAX_FILE_SIZE, fileType } from "@/lib/files";
 import type { Prisma } from "@/generated/prisma/client";
+import { parseTaskRange, rangeLabel } from "@/lib/task-dates";
 import type { ActivityType } from "@/generated/prisma/enums";
 
 async function log(tx: Prisma.TransactionClient, projectId: string, user: AuthUser, type: ActivityType, detail: string) {
@@ -39,6 +40,9 @@ async function withProject(data: FormData, operation: (ctx: Context) => Promise<
     console.error("Project operation failed", error instanceof Error ? error.name : "unknown");
     return { error: "İşlem tamamlanamadı. Lütfen tekrar deneyiniz." };
   }
+}
+function taskDates(data: FormData) {
+  try { return parseTaskRange(field(data, "startDate"), field(data, "endDate")); } catch (error) { throw new InputError(error instanceof Error ? error.message : "Geçersiz tarih."); }
 }
 async function findTask(ctx: Context, data: FormData) {
   const id = parse(identifier, field(data, "taskId"));
@@ -125,11 +129,24 @@ export async function createTask(_: ActionState, data: FormData) {
     const title = parse(text(180), field(data, "title"));
     const description = parse(optionalText(4000), field(data, "description"));
     const assignee = await assigneeFor(ctx, data);
+    const dates = taskDates(data);
     await db.$transaction(async tx => {
-      await tx.task.create({ data: { title, description, projectId: ctx.project.id, creatorId: ctx.user.id, updatedById: ctx.user.id, assigneeId: assignee?.id } });
+      await tx.task.create({ data: { title, description, ...dates, projectId: ctx.project.id, creatorId: ctx.user.id, updatedById: ctx.user.id, assigneeId: assignee?.id } });
       await log(tx, ctx.project.id, ctx.user, "TASK_CREATED", `“${title}” görevini oluşturdu.${assignee ? " Atanan: " + assignee.name : ""}`);
     });
   }, "Görev oluşturuldu.");
+}
+
+export async function updateTaskDates(_: ActionState, data: FormData) {
+  return withProject(data, async ctx => {
+    const task = await findTask(ctx, data);
+    if (!canManageTask(ctx.user, ctx.project.ownerId, task.creatorId)) throw new InputError("Görev tarihlerini değiştirme yetkiniz yok.");
+    const dates = taskDates(data);
+    await db.$transaction(async tx => {
+      await tx.task.update({ where: { id: task.id }, data: { ...dates, updatedById: ctx.user.id } });
+      await log(tx, ctx.project.id, ctx.user, "TASK_DATES_UPDATED", `“${task.title}” görev tarihlerini güncelledi: ${rangeLabel(dates.startDate, dates.endDate)}.`);
+    });
+  }, "Görev tarihleri güncellendi.");
 }
 
 export async function assignTask(_: ActionState, data: FormData) {
