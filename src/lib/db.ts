@@ -7,7 +7,7 @@ export function createClient() {
   if (url.protocol !== "mysql:") throw new Error("DATABASE_URL must use mysql://");
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const local = ["localhost", "127.0.0.1", "::1"].includes(host);
-  const caPath = process.env.MYSQL_TLS_CA_FILE;
+  const caPath = process.env.MYSQL_TLS_CA_FILE || url.searchParams.get("sslcert");
   const rsaPath = process.env.MYSQL_RSA_PUBLIC_KEY_FILE;
   const adapter = new PrismaMariaDb({
     host,

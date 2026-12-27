@@ -1,0 +1,107 @@
+name: Docker image
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      export_image:
+        description: "Test edilen Linux x86_64 Docker imajını indirilebilir artifact olarak oluştur"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MASTER_ADMIN_EMAIL: docker-admin@example.com
+      MASTER_ADMIN_PASSWORD: docker-ci-admin-password
+      PLAYWRIGHT_EXTERNAL_SERVER: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build single application image without credentials
+        run: docker build -t gksn-games:ci .
+      - name: Start isolated external MySQL for the test
+        run: |
+          docker network create gksn-ci
+          docker run -d --name gksn-ci-db --network gksn-ci \
+            -e MYSQL_ROOT_PASSWORD=ci-root-password \
+            -e MYSQL_DATABASE=gksn_docker_test \
+            -e MYSQL_USER=gksn \
+            -e MYSQL_PASSWORD='docker-ci-p@ss#%!' mysql:8.4
+          for i in $(seq 1 60); do
+            if docker exec gksn-ci-db mysql -h 127.0.0.1 -ugksn '-pdocker-ci-p@ss#%!' -e 'SELECT 1' gksn_docker_test >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          docker exec gksn-ci-db mysql -h 127.0.0.1 -ugksn '-pdocker-ci-p@ss#%!' -e 'SELECT 1' gksn_docker_test
+          docker cp gksn-ci-db:/var/lib/mysql/public_key.pem /tmp/gksn-ci-mysql-public.pem
+          chmod 644 /tmp/gksn-ci-mysql-public.pem
+      - name: Run application with runtime-only environment and bootstrap
+        run: |
+          docker run -d --name gksn-ci-app --network gksn-ci \
+            -p 127.0.0.1:3000:3000 \
+            -e DB_HOST=gksn-ci-db -e DB_PORT=3306 \
+            -e DB_USER=gksn -e DB_PASSWORD='docker-ci-p@ss#%!' -e DB_NAME=gksn_docker_test \
+            -e MASTER_ADMIN_EMAIL -e MASTER_ADMIN_PASSWORD -e SECURE_COOKIES=false \
+            -e MYSQL_RSA_PUBLIC_KEY_FILE=/run/secrets/mysql-public.pem \
+            --mount type=bind,src=/tmp/gksn-ci-mysql-public.pem,dst=/run/secrets/mysql-public.pem,readonly \
+            gksn-games:ci
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:3000/api/health
+          docker exec gksn-ci-app id -u | grep -xv 0
+      - name: Test project workflow inside Docker
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Recreate container without bootstrap password
+        run: |
+          docker rm -f gksn-ci-app
+          docker run -d --name gksn-ci-app --network gksn-ci \
+            -p 127.0.0.1:3000:3000 \
+            -e DB_HOST=gksn-ci-db -e DB_PORT=3306 \
+            -e DB_USER=gksn -e DB_PASSWORD='docker-ci-p@ss#%!' -e DB_NAME=gksn_docker_test \
+            -e SECURE_COOKIES=false \
+            -e MYSQL_RSA_PUBLIC_KEY_FILE=/run/secrets/mysql-public.pem \
+            --mount type=bind,src=/tmp/gksn-ci-mysql-public.pem,dst=/run/secrets/mysql-public.pem,readonly \
+            gksn-games:ci
+          for i in $(seq 1 90); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:3000/api/health
+          docker logs gksn-ci-app 2>&1 | grep 'Etkin Master Admin zaten mevcut'
+          docker exec gksn-ci-db mysql -h 127.0.0.1 -ugksn '-pdocker-ci-p@ss#%!' -N -e 'SELECT COUNT(*) FROM ProjectFile' gksn_docker_test | grep -E '^[1-9][0-9]*$'
+      - name: Export tested image on request
+        if: github.event_name == 'workflow_dispatch' && inputs.export_image
+        run: |
+          docker tag gksn-games:ci gksn-games:latest
+          docker save gksn-games:latest | gzip -1 > gksn-games-linux-amd64.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.export_image
+        with:
+          name: gksn-games-linux-amd64
+          path: gksn-games-linux-amd64.tar.gz
+          compression-level: 0
+          retention-days: 3
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker logs gksn-ci-app || true
+          docker logs gksn-ci-db || true
+      - name: Clean up isolated containers
+        if: always()
+        run: |
+          docker rm -f gksn-ci-app gksn-ci-db || true
+          docker network rm gksn-ci || true
