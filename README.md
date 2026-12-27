@@ -91,5 +91,5 @@ E2E testi Master Admin girişi, üye ekleme, ilk giriş şifre değişikliği, p
 
 - İlk sürümde yüklenen dosyalar MySQL'de LONGBlob olarak saklanır. Böylece proje yedeği dosyaları da içerir. Tek dosya boyutu 10 MB ile sınırlıdır; MySQL max_allowed_packet değerini en az 32 MB tutun.
 - Dosya uzantıları sınırlandırılır, dosyalar yürütülmez veya tarayıcıda inline gösterilmez; yetkili indirme olarak sunulur. İçerik/malware taraması bu sürümde yoktur. Güvenilmeyen dosyaları açmadan tarayın.
-- Uzak veritabanı kullanımında ağ erişimini kısıtlayın. HTTPS, güvenli çerezler, yedek ve kaynak limitleri üretimde yapılandırılmalıdır.
+- MySQL 8.4'ün caching_sha2_password kimlik doğrulaması için yerel loopback adreslerinde RSA açık anahtarı alınabilir. Uzak sunucularda otomatik anahtar alımı yapılmaz; güvenilir TLS sertifika otoritesi için MYSQL_TLS_CA_FILE tanımlayın. Özel ağda sabit RSA anahtarını MYSQL_RSA_PUBLIC_KEY_FILE ile tanımlamak mümkündür. Uzak veritabanı için doğrulanmış TLS ve kısıtlı ağ erişimi önerilir. HTTPS, güvenli çerezler, yedek ve kaynak limitleri üretimde yapılandırılmalıdır.
 - Dockerfile ve Docker Compose bu aşamaya dahil edilmedi; yerel ve CI testlerinden sonra dağıtım aşamasında hazırlanacaktır.

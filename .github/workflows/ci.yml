@@ -42,6 +42,8 @@ jobs:
       - run: npm test
       - run: npm run db:deploy
       - run: npm run db:seed
+      - name: Clear MySQL authentication cache
+        run: docker exec ${{ job.services.mysql.id }} mysql -uroot -plocal-ci-root-password -e "FLUSH PRIVILEGES;"
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
